@@ -82,6 +82,25 @@ def editorial_patterns(prose: str) -> dict:
     return {key: len(rx.findall(prose)) for key, rx in AI_FILLER.items() if rx.search(prose)}
 
 
+
+# 2026-12-07: exact/near-exact rejected editorial constructions.
+# Deliberately narrow: safety and required AI disclosures are NOT banned.
+HARD_FILLER = {
+    "FAIL_REDUNDANT_EXPLANATION": re.compile(r"(?:参考时间轴|参考排程|参考行程|行程安排)[（(]\s*(?:钟点|时间|时刻)(?:为建议)?[，、,；;\s]*(?:仅供参考|可调整|可灵活调整)[）)]|每段体验之间留出休息时间|两场游戏之间留出换桌和休息的时间"),
+    "FAIL_COMMON_SENSE_FILLER": re.compile(r"烧烤时生熟餐盘分开|食材分批烤熟|再换上干爽衣物"),
+    "FAIL_GENERIC_DISCLAIMER": re.compile(r"具体设施[、，及和与].{0,30}以场地实际开放情况为准|冬季日落后温差明显[，,]烧烤区域的防风条件[、，,]用火规则[，,]以及泡池开放情况[，,]都值得出发前核实"),
+    "FAIL_GENERIC_RISK_WARNING": re.compile(r"泡池开放情况[，,]?(?:都)?值得出发前核实|烧烤区域的防风条件[、，,]用火规则[，,]?(?:以及泡池开放情况[，,]?)?(?:都)?值得出发前核实"),
+    "FAIL_META_NARRATION": re.compile(r"沿用原素材|根据原素材|素材里(?:提到|写了|显示)|按照母版生成"),
+}
+
+def hard_filler_errors(prose: str) -> list[str]:
+    return [
+        f"{code}: {m.group(0)}"
+        for code, rx in HARD_FILLER.items()
+        for m in rx.finditer(prose)
+    ]
+
+
 # Only explicit line-leading time entries; alternatives and day headings reset the sequence.
 TIME_ENTRY = re.compile(r"^\s*(?:[^\w\s]{1,5}\s*)?(\d{1,2})[:：](\d{2})(?:\s*[-—–~至]\s*(\d{1,2})[:：](\d{2}))?\s*[｜|、:：\-—]?\s*(.*)$")
 DAY_OR_BRANCH = re.compile(r"^\s*[^\w\s]*(?:day\s*[1-9]|d[1-9]|第[一二三四五六七八九\d]+天|次日|翌日|[ab]\s*(?:线|方案)|方案[一二三四\d])", re.I)
@@ -173,7 +192,10 @@ def check(text: str) -> dict:
             errors.append(f"FAIL_XHS_TITLE_LENGTH: {len(title)} code points")
         time_errors, time_warnings = itinerary_checks(prose)
         errors.extend(time_errors)
+        errors.extend(hard_filler_errors(prose))
         warnings = time_warnings
+        if re.search(r"AI[生成场景示意]|人工智能生成|不代表实际房源设施", prose, re.I):
+            warnings.append("REVIEW_AI_DISCLOSURE: verify accurate and required labeling; do not delete necessary disclosure or portray a synthetic scene as a real property")
         patterns = editorial_patterns(prose)
         pattern_records.append(patterns)
         for key, count in patterns.items():
